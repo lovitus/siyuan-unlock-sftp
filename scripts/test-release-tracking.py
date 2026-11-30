@@ -18,7 +18,7 @@ spec.loader.exec_module(tracking)
 class ReleaseTrackingTest(unittest.TestCase):
     def run_check(self, releases=None, tag='v3.8.7', event='schedule', source_sha='a' * 40,
                   attempt='1', error=None, manager='pnpm@12.6.0', lose_tag=False,
-                  ios_sha='c' * 40, run_id='456', runs=None, write_error=None):
+                  run_id='456', runs=None, write_error=None):
         releases = releases if releases is not None else []
         calls, mutations = [], []
         def api(path, method='GET', data=None):
@@ -39,9 +39,7 @@ class ReleaseTrackingTest(unittest.TestCase):
                 return dict(tag_name=tag, draft=False, prerelease=False, html_url='https://github.com/appdev/siyuan-unlock/releases/tag/' + tag)
             if '/actions/runs/' in path:
                 return runs[path.rsplit('/', 1)[-1]]
-            if path == 'repos/siyuan-note/siyuan-ios/commits/HEAD':
-                return {'sha': ios_sha}
-            if '/commits/' in path:
+            if path == f'repos/siyuan-note/siyuan/commits/{tag}':
                 return {'sha': source_sha}
             if '/contents/' in path:
                 return {'content': base64.b64encode(json.dumps({'packageManager': manager}).encode()).decode()}
@@ -75,14 +73,14 @@ class ReleaseTrackingTest(unittest.TestCase):
         self.assertFalse(any('/contents/' in p or '/commits/' in p for p in calls))
 
     def test_future_version_automatically_creates_draft(self):
-        output, mutations, _ = self.run_check(tag='v9.9.9')
+        output, mutations, calls = self.run_check(tag='v9.9.9')
         self.assertIn('pending=true', output)
         self.assertIn('release_id=99', output)
         self.assertEqual(mutations[0][1], 'POST')
         self.assertTrue(mutations[0][2]['draft'])
         self.assertEqual(mutations[0][2]['tag_name'], 'v9.9.9')
-        self.assertEqual(state.previous_attempt(mutations[0][2], tracking.fingerprint('v9.9.9', 'a' * 40, ios_sha='c' * 40), '457'), '456')
-        self.assertIn('ios_sha=' + 'c' * 40, output)
+        self.assertEqual(state.previous_attempt(mutations[0][2], tracking.fingerprint('v9.9.9', 'a' * 40), '457'), '456')
+        self.assertEqual([p for p in calls if '/commits/' in p], ['repos/siyuan-note/siyuan/commits/v9.9.9'])
 
     def test_drafts_reused_by_id_and_updates_always_keep_tag(self):
         for actual in ('v3.8.7', 'untagged-one'):
@@ -99,7 +97,7 @@ class ReleaseTrackingTest(unittest.TestCase):
                 self.assertIn(state.version_marker('v3.8.7'), data['body'])
 
     def test_duplicate_untagged_drafts_contribute_failure_evidence(self):
-        key = tracking.fingerprint('v3.8.7', 'a' * 40, ios_sha='c' * 40)
+        key = tracking.fingerprint('v3.8.7', 'a' * 40)
         releases = [self.draft(22, body=f'{state.BEGIN}{key} -->', actual_tag='untagged-two'),
                     self.draft(12, actual_tag='untagged-one')]
         output, mutations, calls = self.run_check(releases, lose_tag=True)
@@ -113,12 +111,12 @@ class ReleaseTrackingTest(unittest.TestCase):
         self.assertEqual(len(releases), 2)
 
     def test_changed_source_inputs_or_manual_request_retries(self):
-        key = tracking.fingerprint('v3.8.7', 'a' * 40, ios_sha='c' * 40)
+        key = tracking.fingerprint('v3.8.7', 'a' * 40)
         release = self.draft(body=f'{state.version_marker("v3.8.7")}\n{state.BEGIN}{key} -->')
         output, mutations, _ = self.run_check([release.copy()])
         self.assertIn('pending=false', output)
         self.assertFalse(mutations)
-        for kwargs in ({'event': 'workflow_dispatch'}, {'attempt': '2'}, {'source_sha': 'b' * 40}, {'ios_sha': 'd' * 40}):
+        for kwargs in ({'event': 'workflow_dispatch'}, {'attempt': '2'}, {'source_sha': 'b' * 40}):
             with self.subTest(**kwargs):
                 output, mutations, _ = self.run_check([release.copy()], **kwargs)
                 self.assertIn('pending=true', output)
@@ -160,22 +158,18 @@ class ReleaseTrackingTest(unittest.TestCase):
         self.assertFalse(mutations)
         self.assertNotIn(state.BEGIN, releases[0]['body'])
 
-    def test_ios_updates_do_not_retry_known_core_preflight_failures(self):
+    def test_preflight_failure_uses_the_build_attempt_fingerprint(self):
         key = tracking.fingerprint('v3.8.8', 'a' * 40)
         release = self.draft(tag='v3.8.8', body=f'{state.version_marker("v3.8.8")}\n{state.BEGIN}{key} -->')
-        for ios_sha in ('c' * 40, 'd' * 40):
-            output, mutations, calls = self.run_check([release.copy()], tag='v3.8.8', ios_sha=ios_sha)
-            self.assertIn('build_blocked=true', output)
-            self.assertFalse(mutations)
-            self.assertFalse(any('siyuan-ios' in path or '/contents/' in path for path in calls))
-        for kwargs in ({'source_sha': 'b' * 40}, {'tag': 'v3.8.9'}, {'event': 'workflow_dispatch'}, {'attempt': '2'}):
-            output, _, _ = self.run_check([release.copy()], **dict({'tag': 'v3.8.8'}, **kwargs))
-            self.assertIn('pending=true', output)
+        output, mutations, calls = self.run_check([release], tag='v3.8.8')
+        self.assertIn('build_blocked=true', output)
+        self.assertFalse(mutations)
+        self.assertFalse(any('/actions/runs/' in path or '/contents/' in path for path in calls))
         output, _, _ = self.run_check(tag='v3.8.8')
-        self.assertIn(f'preflight_fingerprint={key}', output)
+        self.assertIn(f'patch_fingerprint={key}', output)
 
     def test_attempt_in_legacy_duplicate_also_blocks(self):
-        key = tracking.fingerprint('v3.8.7', 'a' * 40, ios_sha='c' * 40)
+        key = tracking.fingerprint('v3.8.7', 'a' * 40)
         releases = [self.draft(), self.draft(13, actual_tag='untagged-old',
                     body=state.with_attempt('notes', key, '123'))]
         output, _, _ = self.run_check(releases, runs={

@@ -32,9 +32,7 @@ jobs:
       version: ${{ steps.release.outputs.version }}
       package_manager: ${{ steps.release.outputs.package_manager }}
       source_sha: ${{ steps.release.outputs.source_sha }}
-      ios_sha: ${{ steps.release.outputs.ios_sha }}
       patch_fingerprint: ${{ steps.release.outputs.patch_fingerprint }}
-      preflight_fingerprint: ${{ steps.release.outputs.preflight_fingerprint }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-source-tools
@@ -65,7 +63,7 @@ jobs:
           VERSION: ${{ needs.check.outputs.version }}
           GH_TOKEN: ${{ github.token }}
           EXPECTED_SOURCE_SHA: ${{ needs.check.outputs.source_sha }}
-          PATCH_FINGERPRINT: ${{ needs.check.outputs.preflight_fingerprint }}
+          PATCH_FINGERPRINT: ${{ needs.check.outputs.patch_fingerprint }}
         run: python3 scripts/release-preflight.py
       - name: Set up upstream Go toolchain
         uses: actions/setup-go@v5
@@ -77,7 +75,7 @@ jobs:
           VERSION: ${{ needs.check.outputs.version }}
           GH_TOKEN: ${{ github.token }}
           EXPECTED_SOURCE_SHA: ${{ needs.check.outputs.source_sha }}
-          PATCH_FINGERPRINT: ${{ needs.check.outputs.preflight_fingerprint }}
+          PATCH_FINGERPRINT: ${{ needs.check.outputs.patch_fingerprint }}
         run: python3 scripts/release-preflight.py --compile
 
   desktop:
@@ -98,16 +96,6 @@ jobs:
       packageManager: ${{ needs.check.outputs.package_manager }}
     secrets: inherit
 
-  ios:
-    needs: [check, preflight]
-    if: needs.check.outputs.pending == 'true'
-    uses: ./.github/workflows/release-ios.yml
-    with:
-      version: ${{ needs.check.outputs.version }}
-      packageManager: ${{ needs.check.outputs.package_manager }}
-      sourceSha: ${{ needs.check.outputs.ios_sha }}
-    secrets: inherit
-
   docker:
     needs: [check, preflight]
     if: needs.check.outputs.pending == 'true'
@@ -117,7 +105,7 @@ jobs:
     secrets: inherit
 
   publish:
-    needs: [check, desktop, android, ios, docker]
+    needs: [check, desktop, android, docker]
     runs-on: ubuntu-latest
     steps:
       - uses: docker/setup-buildx-action@v3

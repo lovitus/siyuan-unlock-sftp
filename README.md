@@ -14,7 +14,7 @@
 | --- | --- |
 | `patches/siyuan/` | 上游解锁补丁及版本兼容修正 |
 | `patches/sftp/` | SFTP 配置、界面、provider 注册及 Go 依赖变更 |
-| `patches/siyuan-android/`、`patches/siyuan-ios/` | 移动端构建补丁 |
+| `patches/siyuan-android/` | Android 构建补丁 |
 | `overlays/kernel/sftpcloud/` | SFTP 存储适配实现及集成测试 |
 | `scripts/` | 拉取源码、应用补丁、跟踪 release 与验证脚本 |
 | `.github/workflows/` | 定时跟踪、独立测试及各平台发布流程 |
@@ -38,8 +38,6 @@ GitHub Actions 每 6 小时检查一次上游稳定 release，也支持手动运
 启动构建前先在草稿保存输入指纹和运行 ID。后续定时检查会识别整轮失败，包括平台打包、上传、发布、超时及取消，
 相同输入跳过重建并在摘要中链接原始失败；预检通过不会漏掉后续失败。
 新版本、源码或补丁/构建配置变化会自动重试，也可通过 **Run workflow** 或 **Re-run jobs** 手动重试。
-网络或工具链临时故障也不会无限重跑，可手动重试。iOS 源码按检查时解析的提交固定，并纳入输入指纹。
-桌面、容器及内核预检的失败使用独立指纹，不因无关的 iOS 主分支更新而重新触发。
 草稿通过版本标记及 release ID 识别，兼容旧的 `untagged-*` 草稿；各平台只上传产物，全部成功后统一发布。
 打补丁并构建成功后，在 `lovitus/siyuan-unlock-sftp` 发布 release；失败保留草稿以便重试。
 已发布版本跳过，不会因修改补丁而自动覆盖。无需本地定时器。
@@ -48,7 +46,7 @@ GitHub Actions 每 6 小时检查一次上游稳定 release，也支持手动运
 
 - Linux amd64 tar.gz / AppImage、Linux arm64 tar.gz
 - macOS amd64 / arm64 DMG、Windows amd64 EXE
-- Android arm64 原版 / AppDev APK、iOS IPA
+- Android arm64 原版 / AppDev APK
 - 容器 linux/amd64、linux/arm64、linux/arm/v7、linux/arm/v8
 
 Android 签名使用仓库 secrets `KEYSTORE` 和 `KEYSTORE_PASSWORD`。

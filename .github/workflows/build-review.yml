@@ -49,16 +49,6 @@ jobs:
       packageManager: ${{ needs.resolve.outputs.manager }}
       artifactsOnly: true
     secrets: inherit
-  ios:
-    needs: resolve
-    permissions:
-      contents: write
-    uses: ./.github/workflows/release-ios.yml
-    with:
-      version: ${{ inputs.version }}
-      packageManager: ${{ needs.resolve.outputs.manager }}
-      artifactsOnly: true
-    secrets: inherit
   docker:
     needs: resolve
     uses: ./.github/workflows/release-docker.yml

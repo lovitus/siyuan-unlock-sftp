@@ -27,10 +27,10 @@ class ConflictStateTest(unittest.TestCase):
             (root / 'patches/node_modules').mkdir()
             (root / 'patches/node_modules/cache.js').write_text('generated dependency')
             self.assertEqual(first, state.fingerprint('v1.0.0', 'a' * 40, root))
+            self.assertNotEqual(first, state.fingerprint('v1.0.1', 'a' * 40, root))
+            self.assertNotEqual(first, state.fingerprint('v1.0.0', 'b' * 40, root))
             source.write_text('two')
             self.assertNotEqual(first, state.fingerprint('v1.0.0', 'a' * 40, root))
-            self.assertNotEqual(first, state.fingerprint('v1.0.1', 'a' * 40, root))
-            self.assertNotEqual(first, state.fingerprint('v1.0.0', 'a' * 40, root, ios_sha='c' * 40))
 
     def test_failure_record_preserves_notes_and_is_replaced_not_appended(self):
         release = {'id': 12, 'tag_name': 'v1.0.0', 'draft': True, 'body': 'Original release notes'}
@@ -148,20 +148,6 @@ class DockerSourceTest(unittest.TestCase):
                                        'COPY kernel/av/lunar_calendar_data.json /kernel/av/lunar_calendar_data.json')
         self.assertEqual(docker.transform(resource_only), resource_only)
 
-
-class IOSSourceTest(unittest.TestCase):
-    def test_menu_preserves_lazy_identity_without_unavailable_storage(self):
-        spec = importlib.util.spec_from_file_location('ios_transform', state.ROOT / 'patches/sftp/transforms/ios.py')
-        ios = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(ios)
-        source = ('class ViewController {\n  @available(iOS 16.0, *)\n'
-                  '  private lazy var textMenuInteraction = UIEditMenuInteraction(delegate: self)\n}\n')
-        result = ios.transform(source)
-        self.assertIn('private var textMenuInteractionStorage: AnyObject?', result)
-        self.assertIn('@available(iOS 16.0, *)\n  private var textMenuInteraction: UIEditMenuInteraction {', result)
-        self.assertIn('textMenuInteractionStorage = interaction', result)
-        self.assertEqual(ios.transform(result), result)
-        self.assertEqual(ios.transform('class OldController {}'), 'class OldController {}')
 
 if __name__ == '__main__':
     unittest.main()

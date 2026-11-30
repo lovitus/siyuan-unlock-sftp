@@ -107,9 +107,9 @@ Everything runs in GitHub Actions; no local scheduler or Codex task is required.
 3. Skip an already published destination release, or create/reuse a draft.
 4. Clone that SiYuan tag and apply the unlock patches, SFTP integration patch,
    and SFTP provider overlay. Patch failures stop the build.
-5. Run the existing desktop, Android, iOS and container build matrices through
+5. Run the desktop, Android and container build matrices through
    reusable workflows. Upload the client assets to the draft release.
-6. After all four workflows succeed, promote the versioned GHCR image to
+6. After these workflows succeed, promote the versioned GHCR image to
    `latest`, then publish the completed release.
 
 Failed builds leave the release in draft. Unchanged failed build inputs are deduplicated across the entire workflow; manual dispatch/rerun can retry transient failures.
@@ -119,7 +119,7 @@ CI reports the conflict rather than releasing a build without SFTP support.
 
 The preserved outputs are Linux amd64 tar.gz/AppImage, Linux arm64 tar.gz,
 macOS amd64/arm64 DMG, Windows amd64 EXE, Android arm64 original/AppDev APKs,
-iOS IPA, and Docker linux/amd64, linux/arm64, linux/arm/v7, linux/arm/v8.
+and Docker linux/amd64, linux/arm64, linux/arm/v7, linux/arm/v8.
 Android keeps the original signing requirements: configure the `KEYSTORE` and
 `KEYSTORE_PASSWORD` repository secrets. The full release waits for Android too.
 
@@ -161,7 +161,7 @@ pnpm run typecheck
 ```
 
 From this repository, run `python3 scripts/test-release-tracking.py` and
-`actionlint .github/workflows/{release-cron,release-docker,release-android,release-ios,desktop-release}.yml`.
+`actionlint .github/workflows/{release-cron,release-docker,release-android,desktop-release}.yml`.
 
 The **Test SFTP patch** workflow runs independently on patch changes and pull
 requests, even when the matching release already exists. It applies patches to
@@ -240,18 +240,14 @@ any incomplete result, including packaging, upload, publication, cancellation an
 timeout failures. This works even when cancellation prevents a finalizer from running.
 Known preflight compatibility failures are recorded immediately. Later checks use
 the saved failure without polling the old run or rebuilding identical inputs.
-The fingerprint covers the upstream version/commit, the resolved iOS commit and
-local build inputs, excluding installed dependencies and caches. The iOS checkout
-uses that exact commit instead of a moving branch. New versions, source changes,
+The fingerprint covers the upstream version, its commit and local build inputs,
+excluding installed dependencies and caches. New versions, source changes,
 patch/build configuration changes, **Run workflow** and **Re-run jobs** retry.
 Unchanged failed inputs skip builds with a **build blocked** summary and the original
 failure link. Transient failures can be retried manually; they do not retry forever.
 Failure to save the attempt prevents the build from starting.
-Preflight failures use a separate fingerprint without the iOS commit, because
-desktop/container preparation and kernel validation do not consume iOS sources.
-Unrelated iOS branch updates therefore cannot unblock a known preflight failure.
-SFTP test panics and test timeouts are recorded immediately with this preflight
-fingerprint, just like compiler and assertion failures.
+Preflight records SFTP test panics, timeouts, and compiler and assertion failures
+against the same build fingerprint.
 
 Drafts carry a `sftp-release:<version>` marker. Legacy `untagged-*` drafts require
 both the exact generated title and upstream release URL. A deterministic canonical

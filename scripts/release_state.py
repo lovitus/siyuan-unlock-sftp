@@ -85,9 +85,8 @@ def update_draft(repo, tag, release, request=None, **changes):
                            data=dict(changes, tag_name=tag, body=body))
 
 
-def fingerprint(tag, source_sha, root=ROOT, *, ios_sha=''):
+def fingerprint(tag, source_sha, root=ROOT):
     digest = hashlib.sha256(f'{tag}\n{source_sha}\n'.encode())
-    digest.update(f'ios:{ios_sha}\n'.encode())
     for directory in ('patches', 'overlays', 'scripts', '.github/workflows', '.github/actions'):
         for path in sorted((root / directory).rglob('*')):
             if not path.is_file() or any(part in ('__pycache__', 'node_modules', '.git') for part in path.parts) or path.suffix == '.pyc':
