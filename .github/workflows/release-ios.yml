@@ -19,6 +19,10 @@ on:
         type: string
   workflow_dispatch:
     inputs:
+      sourceSha:
+        description: "Resolved iOS source commit"
+        type: string
+        default: ''
       artifactsOnly:
         description: "Store build artifacts without updating a release"
         type: boolean
@@ -49,10 +53,12 @@ jobs:
         env:
           RELEASE_VERSION: ${{ inputs.version }}
           PACKAGE_MANAGER: ${{ inputs.packageManager }}
+          IOS_SOURCE_SHA: ${{ inputs.sourceSha }}
         run: |
           set -euo pipefail
           [[ "$RELEASE_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           [[ "$PACKAGE_MANAGER" =~ ^pnpm@[0-9]+\.[0-9]+\.[0-9]+(\+sha[0-9]+\.[a-fA-F0-9]+)?$ ]]
+          [[ -z "$IOS_SOURCE_SHA" || "$IOS_SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
 
       - uses: actions/checkout@v4
         with:
@@ -104,6 +110,10 @@ jobs:
           sed -i '' 's/PRODUCT_BUNDLE_IDENTIFIER =\(.*\)/PRODUCT_BUNDLE_IDENTIFIER = com.ld246.siyuan.debug;/g' siyuan-ios.xcodeproj/project.pbxproj
           git status
           git diff
+
+      - name: Resolve locked iOS packages
+        working-directory: ${{ github.workspace }}/siyuan-note/siyuan-ios
+        run: python3 ../scripts/resolve-ios-packages.py
 
       - name: Set up Go
         uses: actions/setup-go@v5
@@ -158,7 +168,7 @@ jobs:
         working-directory: ${{ github.workspace }}/siyuan-note/siyuan-ios
         run: |
           mkdir -p ../siyuan-ios-out/Payload
-          xcodebuild -workspace ./siyuan-ios.xcodeproj/project.xcworkspace -scheme siyuan-ios -sdk iphoneos -configuration Release CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO -derivedDataPath ../siyuan-ios-out
+          xcodebuild -workspace ./siyuan-ios.xcodeproj/project.xcworkspace -scheme siyuan-ios -sdk iphoneos -configuration Release CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO -derivedDataPath ../siyuan-ios-out -disableAutomaticPackageResolution
           mv ../siyuan-ios-out/Build/Products/Release-iphoneos/siyuan-ios.app ../siyuan-ios-out/Payload
           cd ../siyuan-ios-out
           zip -r Payload.zip Payload
