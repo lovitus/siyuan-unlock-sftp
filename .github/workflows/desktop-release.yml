@@ -106,6 +106,16 @@ jobs:
           cd siyuan
           git status
 
+      - name: Prepare verified Linux ARM64 OCR runtime
+        if: matrix.config.goos == 'linux' && matrix.config.goarch == 'arm64'
+        working-directory: siyuan-note
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          python3 scripts/test-release-ocr.py -b
+          python3 scripts/prepare-release-ocr.py siyuan "$RELEASE_VERSION"
+
       - name: Set up Cross Compilation Toolchains for Linux
         if: contains( matrix.config.goos, 'linux')
         run: |
