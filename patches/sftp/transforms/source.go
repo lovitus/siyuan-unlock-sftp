@@ -138,6 +138,43 @@ func (s *sourceFile) extendCase(fn, anchor string) {
 	c := s.caseFor(fn, anchor)
 	s.insert(c.Colon, ", conf.ProviderSFTP")
 }
+func (s *sourceFile) extendSyncAdmission() {
+	branches := nodes(s.file, func(node ast.Node) bool {
+		branch, ok := node.(*ast.CaseClause)
+		if !ok {
+			return false
+		}
+		providers := map[string]bool{}
+		for _, provider := range branch.List {
+			providers[s.text(provider)] = true
+		}
+		if !providers["conf.ProviderLocal"] || !providers["conf.ProviderS3"] || !providers["conf.ProviderWebDAV"] {
+			return false
+		}
+		for _, statement := range branch.Body {
+			if guard, ok := statement.(*ast.IfStmt); ok {
+				if condition, ok := guard.Cond.(*ast.UnaryExpr); ok && condition.Op == token.NOT {
+					if call, ok := condition.X.(*ast.CallExpr); ok && ident(call.Fun, "IsPaidUser") && len(call.Args) == 0 {
+						return true
+					}
+				}
+			}
+		}
+		return false
+	})
+	if len(branches) != 1 {
+		panic(fmt.Errorf("expected one self-hosted sync admission branch, got %d", len(branches)))
+	}
+	s.insert(branches[0].(*ast.CaseClause).Colon, ", conf.ProviderSFTP")
+}
+func (s *sourceFile) redirectStableUpdate() {
+	call := one(calls(s.fn("getUpdateRelease"), "getStableUpdateRelease")).(*ast.CallExpr)
+	if !ident(call.Fun, "getStableUpdateRelease") || len(call.Args) != 1 || call.Ellipsis.IsValid() {
+		panic("unsupported stable release lookup")
+	}
+	s.replace(call.Fun, "getGitHubUpdateRelease")
+	s.insert(call.Lparen+1, "conf.UpdateChannelStable, ")
+}
 func (s *sourceFile) finish() []byte {
 	sort.SliceStable(s.edits, func(i, j int) bool { return s.edits[i].start > s.edits[j].start })
 	out := append([]byte{}, s.src...)
@@ -246,7 +283,8 @@ func applySource(root string) {
 		s.replace(tagged, "withSFTPBackupLease(backupProvider, func()(int,int,int64,error){return "+s.text(tagged)+"})")
 	})
 	mutate(root, "kernel/model/sync.go", func(s *sourceFile) {
-		for _, f := range []string{"checkSync", "CreateCloudSyncDir", "RemoveCloudSyncDir"} {
+		s.extendSyncAdmission()
+		for _, f := range []string{"CreateCloudSyncDir", "RemoveCloudSyncDir"} {
 			s.extendCase(f, "conf.ProviderLocal")
 		}
 	})
@@ -286,11 +324,7 @@ func applySource(root string) {
 			})).(*ast.ValueSpec)
 			s.replace(v.Values[0], strconv.Quote(value))
 		}
-		stmt := one(nodes(s.fn("getUpdateRelease"), func(n ast.Node) bool {
-			v, ok := n.(*ast.IfStmt)
-			return ok && len(calls(v, "getStableUpdateRelease")) == 1
-		}))
-		s.replace(stmt, "")
+		s.redirectStableUpdate()
 	})
 	// Choose the configuration adapter by the actual API shape, not by version.
 	data, err := os.ReadFile(filepath.Join(root, "kernel/model/conf.go"))

@@ -40,8 +40,8 @@ jobs:
       - uses: ./.github/actions/setup-source-tools
       - name: Test release detection
         run: |
-          python3 scripts/test-release-tracking.py
-          python3 scripts/test-release-state.py
+          python3 scripts/test-release-tracking.py -b
+          python3 scripts/test-release-state.py -b
           python3 scripts/test-release-upload.py
           python3 scripts/test-android-source.py
           python3 scripts/test-source-clone.py
